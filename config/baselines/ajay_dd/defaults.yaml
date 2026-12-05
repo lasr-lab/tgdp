@@ -1,0 +1,150 @@
+# @package _global_
+
+horizon: 32 # Ajay: 100, cleandiffuser: 32
+
+dataset:
+  _target_: ???
+  env_name: ${env}
+  normalizers:
+    observations:
+      _target_: tgdp.datasets.normalizers.GaussianNormalizer
+    mc_returns: ???
+  max_n_episodes: 100000
+  max_episode_length: ???
+  terminal_penalty: ???
+  compute_mc_return: True
+  discount: ???
+  horizon: ${horizon}
+  padding_terminations: zero
+  padding_truncations: # Ajay et al. pad truncations; not padded here.
+
+renderer: ???
+
+diffusion_guidance:
+  _target_: tgdp.models.diffusion_guidance.ClassifierFreeDiffusionGuidance
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+        _target_: tgdp.networks.diffusion.DiT # Ajay: uses FilmUnet, cleandiffuser uses DiT.
+        input_size: ${observation_dim}
+        sigma_embedding:
+          _target_: tgdp.networks.embeddings.FourierFeaturesEmbedding # Used in cleandiffuser.
+          embedding_size: 128
+        global_condition_embedding:
+          _target_: tgdp.networks.embeddings.MLPEmbedding
+          embedding_size: 128
+          hidden_layers: 1
+          hidden_size_factor: 1
+          activation_fn:
+            _target_: torch.nn.SiLU
+        hidden_size: 320
+        n_heads: 10
+        depth: 2
+        dropout: 0.0
+  guides: ${guides}
+  guide_scale: ???
+  dropout_probability: 0.25
+  empty_set_value: 0.0
+
+diffusion_process:
+  _target_: tgdp.models.diffusion_process.DDIMDiffusionProcess
+  diffusion_guidance: ${diffusion_guidance}
+  diffusion_steps: 20  # Ajay: 100, cleandiffuser: 20
+  predictor_type: epsilon
+  conditioning_input_type: t_discrete
+  alpha_bar_schedule: iddpm_cosine
+  schedule_config:
+    C_1: 0.001
+    C_2: 0.008
+  noise_sampling: discrete
+  conditioned_loss: True
+  mask_conditioned_loss: True
+  loss_fn:
+    _target_: tgdp.models.losses.WeightedDiffusionL2
+    action_dim: 0
+    observation_dim: ${observation_dim}
+    horizon: ${horizon}
+    weight_config:
+      next_observation_weight: 10. # Not in Ajay, but in cleandiffuser
+  temperature: 0.5
+
+guides:
+  mc_return:
+    _target_: tgdp.models.guides.MonteCarloReturnGuide
+    noise_conditional: False
+    cfg_target_value: ???
+    network:
+    loss_fn:
+
+policy:
+  _target_: tgdp.models.policy.InverseDynamicsPolicy
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+      _target_: tgdp.networks.mlp.FeedForwardNet
+      input_size: ${add:${observation_dim},${observation_dim}}
+      output_size: ${action_dim}
+      fully_connected_sizes: [512,512] # Ajay: [256], cleandiffuser: [512, 512]
+      activation:
+        _target_: torch.nn.ReLU
+      out_activation:
+        _target_: torch.nn.Tanh # Ajay: None, cleandiffuser: Tanh
+  observation_dim: ${observation_dim}
+  action_dim: ${action_dim}
+  loss_fn:
+    _target_: tgdp.models.losses.PolicyL2
+
+planner:
+  _target_: tgdp.models.planning.DiffusionPlanner
+  diffusion_process: ${diffusion_process}
+  horizon: ${horizon}
+  action_dim: ${action_dim}
+  observation_dim: ${observation_dim}
+  plan_actions: False
+  plan_observations: True
+  observation_conditioning: True
+  ensemble_num_samples: 1
+  ensemble_reduction:
+  ensemble_guide_key:
+
+agent:
+  _target_: tgdp.agent.FlatAgent
+  planner: ${planner}
+  policy: ${policy}
+  observation_dim: ${observation_dim}
+  replan_frequency: 1
+  optimizer:
+    _target_: torch.optim.AdamW
+    _partial_: True
+    lr:
+      policy: 5e-4 # From cleandiffuser
+      planner: 2e-4 # Ajay: 4e-5, cleandiffuser: 2e-4
+    weight_decay: 0.01
+  lr_scheduler:
+    _target_: torch.optim.lr_scheduler.CosineAnnealingLR # Used in cleandiffuser.
+    _partial_: True
+    T_max: ${trainer.n_train_epochs}
+    eta_min: 1e-6
+
+trainer:
+  _target_: tgdp.training.Trainer
+  train_batch_size: 64 # Repo uses 32 and accumulate gradients = 2. 64 batch size and accumulate gradients = 1 is equivalent.
+  n_train_epochs: 100
+  accumulate_grad_batches: 1
+  n_train_steps_per_epoch: 10000
+  ema_decay: 0.995 # Ajay: uses 0.995, cleandiffuser uses 0.9999
+  step_start_ema: 1000
+  update_ema_every: 10
+  n_test_episodes: 32
+  test_every_n_epochs: 20
+  start_test_step: 100000
+  load_ckpt: False
+  resume_training: False
+  load_ckpt_folder:
+  load_ckpt_step:
+    planner: 1000000
+    policy: 200000
+  save_freq: 10000
+  label_freq: 200000
+  lightning_logger:
+    _target_: lightning.pytorch.loggers.TensorBoardLogger

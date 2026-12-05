@@ -1,0 +1,12 @@
+## global parameters/placeholders
+env: ???
+experiment_name: tgdpv_${env}
+observation_dim: ???
+action_dim: ???
+
+## config
+defaults:
+  - ../../../global.yaml # global settings
+  - ../../../log_paths.yaml # formats paths for all logging and checkpointing
+  - defaults.yaml
+  - _self_

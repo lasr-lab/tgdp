@@ -1,0 +1,13 @@
+# @package _global_
+
+diffusion_guidance:
+  guide_scale: 4.4
+
+dataset:
+  normalizers:
+    mc_returns:
+      value: 1000.
+
+guides:
+  mc_return:
+    cfg_target_value: 0.7

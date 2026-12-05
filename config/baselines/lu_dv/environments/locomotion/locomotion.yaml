@@ -1,0 +1,53 @@
+# @package _global_
+
+horizon: 4
+
+dataset:
+  max_episode_length: 1000
+  terminal_penalty: -100
+  discount: 0.997
+  padding_terminations: zero  # DV paper: none; the Bellman value update uses the same windows and needs terminations
+  padding_truncations:
+
+renderer:
+  _target_: tgdp.rendering.MuJoCoLocomotionRenderer
+  env_name: ${env}
+
+diffusion_guidance:
+  network:
+    wrapped_network:
+      depth: 2
+      n_heads: 8
+  reweight_samples: True
+  reweight_factor: 2
+  reweight_bias: 1
+  reweight_guide_key: mc_return
+  reweight_mean_normalize: False
+
+guides:
+  mc_return: # Used for sample reweighting during training
+    _target_: tgdp.models.guides.MonteCarloReturnGuide
+    network:
+    loss_fn:
+    noise_conditional: False
+  bellman_value: # Used for plan selection during inference
+    _target_: tgdp.models.guides.BellmanValueGuide
+    discount: 0.997
+    target_network_decay: 0.995
+    network:
+      _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+      wrapped_network:
+        _target_: tgdp.networks.guides.GuideMLPNet
+        input_size: ${observation_dim}
+        fully_connected_sizes: [256,256]
+    noise_conditional: False
+    loss_fn:
+      _target_: tgdp.models.losses.ValueL2
+
+planner:
+  ensemble_num_samples: 50
+  ensemble_guide_key: bellman_value
+
+trainer:
+  load_ckpt_step:
+    planner.diffusion_process.diffusion_guidance.guides: 1000000

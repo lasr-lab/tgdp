@@ -1,0 +1,15 @@
+# @package _global_
+
+dataset:
+  _target_: tgdp.datasets.D4RLDataset
+  normalizers:
+    mc_returns:
+      _target_: tgdp.datasets.normalizers.FixedValueNormalizer
+      value: ???
+  max_episode_length: 1000
+  terminal_penalty: -100
+  discount: 0.997 # Repo uses 0.99, clean diffuser uses 0.997
+
+renderer:
+  _target_: tgdp.rendering.MuJoCoLocomotionRenderer
+  env_name: ${env}

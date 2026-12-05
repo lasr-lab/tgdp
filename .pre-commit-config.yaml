@@ -1,0 +1,64 @@
+# Pre-commit configuration for TGDP
+# Install with: pip install pre-commit && pre-commit install
+
+repos:
+  # ---------------------------------------------------------------------------
+  # pre-commit-hooks: general file and repo checks
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      # Strip trailing spaces; allow intentional line breaks in Markdown.
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      # Ensure files end with a single newline (POSIX, avoids diff noise).
+      - id: end-of-file-fixer
+      # Reject Python files that don't parse (syntax errors).
+      - id: check-ast
+      # Block commits containing merge conflict markers (<<<<<<<, =======, >>>>>>>).
+      - id: check-merge-conflict
+      # Fail if two files differ only by case (e.g. File.py vs file.py on case-insensitive FS).
+      - id: check-case-conflict
+      # Validate YAML syntax; --unsafe allows Hydra custom tags.
+      - id: check-yaml
+        args: [--unsafe]
+      # Validate JSON syntax.
+      - id: check-json
+      # Validate TOML syntax (e.g. pyproject.toml).
+      - id: check-toml
+      # Warn when adding files larger than 1 MiB (binaries, big assets, etc.).
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+      # Normalize line endings to LF (Unix-style) across the repo.
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      # Block commits that look like they contain private keys or secrets.
+      - id: detect-private-key
+      # Require docstrings to appear before any code in Python modules.
+      - id: check-docstring-first
+      # Catch stray debugger/breakpoint statements (e.g. breakpoint(), pdb.set_trace()).
+      - id: debug-statements
+
+  # ---------------------------------------------------------------------------
+  # Ruff: linting and formatting (rules from pyproject.toml)
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.0
+    hooks:
+      # Lint and auto-fix where possible; fail if fixes were applied.
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      # Format code to match project style.
+      - id: ruff-format
+
+  # ---------------------------------------------------------------------------
+  # Pyright: type checking (rules from pyproject.toml [tool.pyright])
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: pyright
+        name: pyright
+        entry: pyright
+        language: system
+        types: [python]
+        pass_filenames: false

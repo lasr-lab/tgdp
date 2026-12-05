@@ -1,0 +1,9 @@
+# @package _global_
+
+# Global configuration settings.
+
+# Suppress external logging. Set to false to see all logging from external libraries
+suppress_external_logging: True
+
+# Random seed of the Python, NumPy and PyTorch generators and the rollout environments. Empty means no seed is set.
+seed:

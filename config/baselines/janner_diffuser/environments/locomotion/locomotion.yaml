@@ -1,0 +1,57 @@
+# @package _global_
+
+dataset:
+  _target_: tgdp.datasets.D4RLDataset
+  max_episode_length: 1000
+  terminal_penalty: -100
+  compute_mc_return: True
+  discount: 0.997 # Paper and checkpoint uses 0.997, Repo uses 0.99
+  padding_terminations: zero
+  padding_truncations: zero # Janner pads both terminations and truncations with zeros
+
+renderer:
+  _target_: tgdp.rendering.MuJoCoLocomotionRenderer
+  env_name: ${env}
+
+guides:
+  mc_return:
+    _target_: tgdp.models.guides.MonteCarloReturnGuide
+    noise_conditional: True
+    network:
+      _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+      wrapped_network:
+        _target_: tgdp.networks.guides.HalfDiT  # Janner: ValueFunction (half TemporalUnet)
+        input_size: ${add:${observation_dim},${action_dim}}
+        out_size: 1
+        sigma_embedding:
+          _target_: tgdp.networks.embeddings.SinusoidalEmbedding
+          embedding_size: 32
+          hidden_size_factor: 4
+        global_condition_embedding:
+        hidden_size: 256
+        n_heads: 8
+        depth: 2
+        dropout: 0.0
+    loss_fn:
+      _target_: tgdp.models.losses.ValueL2
+
+diffusion_guidance:
+  _target_: tgdp.models.diffusion_guidance.ClassifierGuidedDiffusionGuidance
+  guides: ${guides}
+  guide_scales:
+    mc_return: ???
+  guide_sample_until_step: 2
+
+diffusion_process:
+  loss_fn:
+    weight_config:
+      first_action_weight: 10.
+      weight_discount: 1.
+
+planner:
+  ensemble_num_samples: 64
+  ensemble_reduction: max
+  ensemble_guide_key: mc_return
+
+agent:
+  replan_frequency: 1

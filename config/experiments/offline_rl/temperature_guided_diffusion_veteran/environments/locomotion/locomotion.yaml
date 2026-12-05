@@ -1,0 +1,13 @@
+# @package _global_
+
+dataset:
+  max_episode_length: 1000
+  terminal_penalty: -100
+  jump_step_stride: 1
+  discount: 0.997
+  padding_terminations: zero
+  padding_truncations:
+
+renderer:
+  _target_: tgdp.rendering.MuJoCoLocomotionRenderer
+  env_name: ${env}

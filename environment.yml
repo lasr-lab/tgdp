@@ -1,0 +1,11 @@
+name: tgdp
+channels:
+   - conda-forge
+   - menpo
+   - defaults
+dependencies:
+   - python=3.12
+   - mesalib<25.1 # OpenGL backend.
+   - glfw3 # OpenGL windowing system.
+   - glew # Loads OpenGL extensions used in MuJoCo.
+   - osmesa # OpenGL offscreen rendering.

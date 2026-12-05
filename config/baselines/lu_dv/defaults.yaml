@@ -1,0 +1,150 @@
+# @package _global_
+
+horizon: ???
+
+dataset:
+  _target_: tgdp.datasets.D4RLDataset
+  env_name: ${env}
+  normalizers:
+    observations:
+      _target_: tgdp.datasets.normalizers.GaussianNormalizer
+    mc_returns:
+      _target_: tgdp.datasets.normalizers.LimitsNormalizer
+      min_value: -1.0
+      max_value: 1.0
+  max_n_episodes: 100000
+  max_episode_length: ???
+  compute_mc_return: True
+  discount: ???
+  horizon: ${horizon}
+  jump_step_stride: 1
+  padding_terminations: ???
+  padding_truncations: ???
+
+renderer: ???
+
+guides: ???
+
+diffusion_guidance:
+  _target_: tgdp.models.diffusion_guidance.UnguidedDiffusionGuidance
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+      _target_: tgdp.networks.diffusion.DiT
+      input_size: ${observation_dim}
+      sigma_embedding:
+          _target_: tgdp.networks.embeddings.FourierFeaturesEmbedding
+          embedding_size: 128
+      global_condition_embedding:
+      hidden_size: 256
+      n_heads: ???
+      depth: ???
+      dropout: 0.0
+  guides: ${guides}
+  reweight_samples: ???
+
+diffusion_process:
+  _target_: tgdp.models.diffusion_process.DDIMDiffusionProcess
+  diffusion_guidance: ${diffusion_guidance}
+  diffusion_steps: 20
+  predictor_type: epsilon
+  conditioning_input_type: t_continuous
+  alpha_bar_schedule: dv_linear
+  noise_sampling: continuous
+  conditioned_loss: True
+  mask_conditioned_loss: True
+  loss_fn:
+    _target_: tgdp.models.losses.DiffusionL2
+  temperature: 1.0
+
+planner:
+  _target_: tgdp.models.planning.DiffusionPlanner
+  diffusion_process: ${diffusion_process}
+  horizon: ${horizon}
+  action_dim: ${action_dim}
+  observation_dim: ${observation_dim}
+  plan_actions: False
+  plan_observations: True
+  observation_conditioning: True
+  ensemble_num_samples: ???
+  ensemble_reduction: max
+  ensemble_guide_key: ???
+
+policy:
+  _target_: tgdp.models.policy.DiffusionInverseDynamicsPolicy
+  diffusion_process:
+    _target_: tgdp.models.diffusion_process.DDPMDiffusionProcess
+    diffusion_guidance:
+      _target_: tgdp.models.diffusion_guidance.UnguidedDiffusionGuidance
+      network:
+        _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+        ema_decay: 0.995 # DV uses a different EMA decay for the policy
+        wrapped_network:
+          _target_: tgdp.networks.diffusion.DiffusionMLPNet
+          input_size: ${action_dim}
+          sigma_embedding:
+            _target_: tgdp.networks.embeddings.PositionalEmbedding
+            embedding_size: 64
+            hidden_size_factor: 2
+          condition_embedding:
+            _target_: tgdp.networks.embeddings.PassThroughEmbedding
+            embedding_size: ${add:${observation_dim},${observation_dim}}
+          fully_connected_sizes: [256,256,256]
+      guides:
+    diffusion_steps: 10
+    predictor_type: epsilon
+    conditioning_input_type: t_discrete
+    alpha_bar_schedule: cosine
+    noise_sampling: discrete
+    loss_fn:
+      _target_: tgdp.models.losses.DiffusionL2
+    temperature: 0.5
+    x0_clip: [-1.0, 1.0]
+  observation_dim: ${observation_dim}
+  action_dim: ${action_dim}
+
+agent:
+  _target_: tgdp.agent.FlatAgent
+  planner: ${planner}
+  policy: ${policy}
+  observation_dim: ${observation_dim}
+  replan_frequency: 1
+  optimizer:
+    _target_: torch.optim.AdamW
+    _partial_: True
+    lr:
+      planner: 2e-4
+      planner.diffusion_process.diffusion_guidance.guides: 3e-4  # DV: Adam with lr 3e-4 for the value network
+      policy: 3e-4
+    weight_decay:
+      planner: 1e-5
+      planner.diffusion_process.diffusion_guidance.guides: 0.0
+      policy: 0.0
+  lr_scheduler:
+    _target_: torch.optim.lr_scheduler.CosineAnnealingLR
+    _partial_: True
+    T_max: ${trainer.n_train_epochs}
+    eta_min: 0.0
+
+trainer:
+  _target_: tgdp.training.Trainer
+  train_batch_size: 128
+  n_train_epochs: 100
+  accumulate_grad_batches: 1
+  n_train_steps_per_epoch: 10000
+  ema_decay: 0.9999
+  step_start_ema: 1000
+  update_ema_every: 1
+  n_test_episodes: 32
+  test_every_n_epochs: 20
+  start_test_step: 100000
+  load_ckpt: False
+  resume_training: False
+  load_ckpt_folder:
+  load_ckpt_step:
+    planner.diffusion_process.diffusion_guidance.guides: ???
+  save_freq: 10000
+  label_freq: 200000
+  log_learning_rate: True
+  lightning_logger:
+    _target_: lightning.pytorch.loggers.TensorBoardLogger

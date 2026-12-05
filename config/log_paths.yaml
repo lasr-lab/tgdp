@@ -1,0 +1,22 @@
+# @package _global_
+
+# This file defines the paths for logging and results storage for all experiments.
+
+# base dir
+results_dir: ${oc.env:HOME}/results # Saves results in the results folder inside the home directory.
+
+# run folder
+run_dir: ${results_dir}/${experiment_name}
+
+# logging and checkpointing
+trainer:
+  results_dir: ${results_dir}
+  experiment_name: ${experiment_name}
+  lightning_logger:
+    save_dir: ${results_dir}
+    name: ${experiment_name}
+    version: logs
+
+# rendered videos and images
+renderer:
+  run_dir: ${run_dir}

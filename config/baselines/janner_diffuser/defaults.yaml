@@ -1,0 +1,113 @@
+# @package _global_
+
+horizon: 32
+
+dataset:
+  _target_: ???
+  env_name: ${env}
+  normalizers:
+    observations:
+      _target_: tgdp.datasets.normalizers.GaussianNormalizer
+    actions:
+      _target_: tgdp.datasets.normalizers.GaussianNormalizer
+  max_n_episodes: 100000
+  max_episode_length: ???
+  compute_mc_return: ???
+  discount: ???
+  horizon: ${horizon}
+  padding_terminations: ???
+  padding_truncations: ???
+
+renderer: ???
+
+diffusion_guidance:
+  _target_: ???
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+      _target_: tgdp.networks.diffusion.DiT  # Janner: TemporalUnet
+      input_size: ${add:${observation_dim},${action_dim}}
+      sigma_embedding:
+        _target_: tgdp.networks.embeddings.SinusoidalEmbedding
+        embedding_size: 128
+        hidden_size_factor: 2
+      global_condition_embedding:
+      hidden_size: 256
+      n_heads: 8
+      depth: 2
+      dropout: 0.0
+  guides: ???
+
+guides: ???
+
+diffusion_process:
+  _target_: tgdp.models.diffusion_process.DDPMDiffusionProcess
+  diffusion_guidance: ${diffusion_guidance}
+  diffusion_steps: 20  # Janner: 20
+  predictor_type: absolute
+  conditioning_input_type: t_discrete
+  alpha_bar_schedule: iddpm_cosine
+  schedule_config:
+    C_1: 0.001
+    C_2: 0.008
+  noise_sampling: discrete
+  conditioned_loss: True
+  mask_conditioned_loss: True
+  loss_fn:
+    _target_: tgdp.models.losses.WeightedDiffusionL2
+    action_dim: ${action_dim}
+    observation_dim: ${observation_dim}
+    horizon: ${horizon}
+    weight_config: ???
+  temperature: 1.0
+
+planner:
+  _target_: tgdp.models.planning.DiffusionPlanner
+  diffusion_process: ${diffusion_process}
+  horizon: ${horizon}
+  action_dim: ${action_dim}
+  observation_dim: ${observation_dim}
+  plan_actions: True
+  plan_observations: True
+  observation_conditioning: True
+  ensemble_num_samples: ???
+  ensemble_reduction: ???
+  ensemble_guide_key: ???
+
+policy:
+  _target_: tgdp.models.policy.SelectActionPolicy
+  action_dim: ${action_dim}
+
+agent:
+  _target_: tgdp.agent.FlatAgent
+  planner: ${planner}
+  policy: ${policy}
+  observation_dim: ${observation_dim}
+  replan_frequency: ???
+  optimizer:
+    _target_: torch.optim.Adam
+    _partial_: True
+    lr: 2e-4  # Janner: uses 4e-5, Repo uses 2e-4
+
+trainer:
+  _target_: tgdp.training.Trainer
+  train_batch_size: 64 # Janner: uses batch size of 32 and accumulate_grad of 2. This is equivalent to batch size of 64 and accumulate_grad of 1.
+  n_train_epochs: 100
+  accumulate_grad_batches: 1
+  n_train_steps_per_epoch: 10000
+  ema_decay: 0.9999 # Paper: 0.9999, Repo: 0.995 (with an update interval of 10)
+  step_start_ema: 1000
+  update_ema_every: 1
+  n_test_episodes: 32
+  test_every_n_epochs: 20 # None for no testing
+  start_test_step: 100000
+  load_ckpt: False
+  resume_training: False
+  load_ckpt_folder:
+  load_ckpt_step:
+    planner.diffusion_process.diffusion_guidance.network: 1000000
+    planner.diffusion_process.diffusion_guidance.guides: 200000
+  save_freq: 10000
+  label_freq: 200000
+  lightning_logger:
+    _target_: lightning.pytorch.loggers.TensorBoardLogger

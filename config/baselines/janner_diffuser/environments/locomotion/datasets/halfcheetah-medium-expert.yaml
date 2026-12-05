@@ -1,0 +1,17 @@
+# @package _global_
+
+horizon: 4
+
+diffusion_guidance:
+  guide_scales:
+    mc_return: 0.001 # Paper: 0.001, Cleandiffuser: 0.0001
+  guide_sample_until_step: 4
+  network:
+    wrapped_network:
+      n_heads: 4
+
+guides:
+  mc_return:
+    network:
+      wrapped_network:
+        n_heads: 4

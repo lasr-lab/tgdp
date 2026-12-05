@@ -1,0 +1,6 @@
+# @package _global_
+
+diffusion_guidance:
+  guide_scales:
+    mc_return: 0.0001 # Paper: 0.0001, Cleandiffuser: 0.00001
+  guide_sample_until_step: 4

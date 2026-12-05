@@ -1,0 +1,93 @@
+[project]
+name = "tgdp"
+dynamic = ["version"]
+description = "Temperature-guided diffusion planning (TGDP) for offline reinforcement learning."
+authors = [
+    { name="Johannes V. S. Busch", email="jbusch@lasr.org" },
+    { name="Roberto Calandra", email="rcalandra@lasr.org" },
+]
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+keywords = ["Offline Reinforcement Learning", "Diffusion Planning", "Classifier-Free Guidance", "Decision Making"]
+dependencies = [
+    "numpy>=1.26.4,<2",  # D4RL, mujoco-py and gym 0.23 require NumPy 1.
+    "torch>=2.5.1,<2.6",  # Newer torch types nn.Module attributes as Tensor | Module, which pyright rejects throughout.
+    "tensordict>=0.6.2,<0.7",  # Matches torch.
+    "lightning>=2.4,<3",
+    "hydra-core>=1.3.2,<2",
+    "omegaconf>=2.3.0,<3",
+    "pyyaml>=6.0,<7",
+    "gymnasium>=1.0.0,<2",
+    "tqdm>=4.67,<5",
+    "imageio>=2.31.0,<3",
+    "imageio-ffmpeg>=0.4.9,<0.7",
+    "pandas>=2.2.3,<4",  # Result tables of scripts/evaluate_runs.py.
+    # Logging, sweeps and monitoring.
+    "wandb>=0.20.1,<0.31",
+    "tensorboard>=2.18,<3",
+    "optuna>=4.2.1,<6",
+    "optuna-dashboard>=0.18.0,<0.22",
+    "nvidia-ml-py>=12.535",  # GPU monitoring (imported as pynvml).
+    "psutil>=6.1,<8",
+    # Simulation benchmarks: D4RL locomotion environments, datasets and renderers.
+    "mujoco==3.1.6",  # The version of the paper results.
+    "pyopengl>=3.1.10,<4",
+    "d4rl @ git+https://github.com/Farama-Foundation/d4rl@89141a689b0353b0dac3da5cba60da4b1b16254d",  # See [tool.uv].
+    "gym==0.23.1",
+    "six>=1.16,<2",  # Imported by mjrl, a dependency of D4RL, without being declared.
+    "cython==0.29.36",  # Latest version that builds the old mujoco-py.
+    "mujoco-py-cython3==2.1.2.15",  # Python 3.12 build of mujoco-py (imported as mujoco_py).
+    "patchelf>=0.17.2.4,<0.20",  # mujoco-py build.
+    "setuptools>=81",  # mujoco-py build (distutils).
+    # Development: linters.
+    "ruff",
+    "pyright",
+    "pre-commit",
+]
+
+[project.urls]
+Homepage = "https://github.com/lasr-lab/tgdp"
+Repository = "https://github.com/lasr-lab/tgdp"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["tgdp*", "scripts*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tgdp.__version__" }
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "D", "ANN"]
+ignore = ["D203", "D213", "ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["D"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportMissingParameterType = true
+reportUnknownParameterType = false
+reportUnknownMemberType = false
+reportUnnecessaryTypeIgnoreComment = true
+
+[tool.uv]
+# D4RL requires the original mujoco-py, which does not build on Python 3.12 (mujoco-py-cython3 provides the same
+# package), and pybullet, which only its Bullet environments use. Both are dropped; mjrl is pinned to a fixed commit.
+override-dependencies = [
+    "mujoco-py ; sys_platform == 'never'",
+    "pybullet ; sys_platform == 'never'",
+    "mjrl @ git+https://github.com/aravindr93/mjrl@3871d93763d3b49c4741e6daeaebbc605fe140dc",
+]

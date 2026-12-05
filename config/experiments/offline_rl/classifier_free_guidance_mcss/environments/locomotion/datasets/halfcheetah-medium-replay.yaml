@@ -1,0 +1,8 @@
+# @package _global_
+
+diffusion_guidance:
+  guide_scale: 1.6
+
+guides:
+  mc_return:
+    cfg_target_value: 0.95

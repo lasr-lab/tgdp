@@ -1,0 +1,159 @@
+# @package _global_
+
+horizon: 32
+
+dataset:
+  _target_: tgdp.datasets.D4RLDataset
+  env_name: ${env}
+  normalizers:
+    observations:
+      _target_: tgdp.datasets.normalizers.GaussianNormalizer
+    mc_returns:
+      _target_: tgdp.datasets.normalizers.LimitsNormalizer
+      min_value: -1.0
+      max_value: 1.0
+  max_n_episodes: 100000
+  max_episode_length: ???
+  terminal_penalty: ???
+  compute_mc_return: True
+  discount: ???
+  horizon: ${horizon}
+  padding_terminations: ???
+  padding_truncations: ???
+
+renderer: ???
+
+guides:
+  mc_return:
+    _target_: tgdp.models.guides.MonteCarloReturnGuide
+    network:
+      _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+      wrapped_network:
+        _target_: tgdp.networks.guides.HalfDiT
+        input_size: ${observation_dim}
+        out_size: 1
+        sigma_embedding:
+        global_condition_embedding:
+        hidden_size: 256
+        n_heads: 8
+        depth: 2
+        dropout: 0.0
+    noise_conditional: False
+    loss_fn:
+      _target_: tgdp.models.losses.ValueL2
+
+diffusion_guidance:
+  _target_: tgdp.models.diffusion_guidance.UnguidedDiffusionGuidance
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+      _target_: tgdp.networks.diffusion.DiT
+      input_size: ${observation_dim}
+      sigma_embedding:
+          _target_: tgdp.networks.embeddings.SinusoidalEmbedding
+          embedding_size: 128
+          hidden_size_factor: 2
+      global_condition_embedding:
+      hidden_size: 256
+      n_heads: 8
+      depth: 2
+      dropout: 0.0
+  guides: ${guides}
+
+policy:
+  _target_: tgdp.models.policy.InverseDynamicsPolicy
+  network:
+    _target_: tgdp.networks.ema_wrapper.EMANetworkWrapper
+    wrapped_network:
+      _target_: tgdp.networks.mlp.FeedForwardNet
+      input_size: ${add:${observation_dim},${observation_dim}}
+      output_size: ${action_dim}
+      fully_connected_sizes: [512,512]
+      activation:
+        _target_: torch.nn.ReLU
+      out_activation:
+        _target_: torch.nn.Tanh
+  observation_dim: ${observation_dim}
+  action_dim: ${action_dim}
+  loss_fn:
+    _target_: tgdp.models.losses.PolicyL2
+
+diffusion_process:
+  _target_: tgdp.models.diffusion_process.EDMDiffusionProcess
+  diffusion_steps: 20
+  diffusion_guidance: ${diffusion_guidance}
+  noise_scheduler:
+    _target_: tgdp.models.diffusion_process.edm_components.noise_schedulers.KarrasNoiseScheduler
+    sigma_min: 0.002
+    sigma_max: 80
+    rho: 7.
+  noise_distribution:
+    _target_: tgdp.models.diffusion_process.edm_components.sigma_distributions.RandLogLogistic
+    loc: 0.5
+    scale: 0.5
+    min_value: 0.002
+    max_value: 80
+  sampler:
+    _target_: tgdp.models.diffusion_process.edm_components.sampler.EulerSampler
+    s_churn: 80
+    s_noise: 1.0
+  loss_fn:
+    _target_: tgdp.models.losses.WeightedDiffusionL2
+    action_dim: 0
+    observation_dim: ${observation_dim}
+    horizon: ${horizon}
+    weight_config:
+      next_observation_weight: 10.
+      weight_discount: 1.
+  conditioned_loss: True
+  mask_conditioned_loss: False
+
+planner:
+  _target_: tgdp.models.planning.DiffusionPlanner
+  diffusion_process: ${diffusion_process}
+  horizon: ${horizon}
+  action_dim: ${action_dim}
+  observation_dim: ${observation_dim}
+  plan_actions: False
+  plan_observations: True
+  observation_conditioning: True
+  ensemble_num_samples: 50
+  ensemble_reduction: max
+  ensemble_guide_key: mc_return
+
+agent:
+  _target_: tgdp.agent.FlatAgent
+  planner: ${planner}
+  policy: ${policy}
+  observation_dim: ${observation_dim}
+  replan_frequency: 1
+  optimizer:
+    _target_: torch.optim.AdamW
+    _partial_: True
+    lr: 2.0e-4
+    weight_decay: 0.01
+  lr_scheduler:
+    _target_: torch.optim.lr_scheduler.CosineAnnealingLR
+    _partial_: True
+    T_max: ${trainer.n_train_epochs}
+
+trainer:
+  _target_: tgdp.training.Trainer
+  train_batch_size: 256
+  n_train_epochs: 100
+  accumulate_grad_batches: 1
+  n_train_steps_per_epoch: 10000
+  ema_decay: 0.9999
+  step_start_ema: 1000
+  update_ema_every: 1
+  n_test_episodes: 32
+  test_every_n_epochs: 20 # None for no testing
+  start_test_step: 100000
+  load_ckpt: False
+  resume_training: False
+  load_ckpt_folder:
+  load_ckpt_step:
+  save_freq: 10000
+  label_freq:
+  lightning_logger:
+    _target_: lightning.pytorch.loggers.TensorBoardLogger
